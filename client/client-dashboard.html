@@ -172,6 +172,28 @@
         </div>
       </div>
 
+      <!-- CONTRATS A SIGNER (Coffreo) — en production, alimenté par le statut des documents Coffreo (API v1.11), cf. demoSignatures() dans assets/demo-data.js. Masqué s'il n'y a rien à signer. -->
+      <div id="signatures-card" class="hidden rounded-xl border border-[#A63629]/30 bg-white shadow-sm p-6">
+        <div class="flex items-start justify-between gap-4 flex-wrap">
+          <div>
+            <h3 class="flex items-center gap-2 text-gray-900 font-bold">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5 text-[#A63629]"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="m9 15 2 2 4-4"></path></svg>
+              Contrats à signer
+              <span id="signatures-count" class="bg-[#A63629] text-white text-[11px] font-bold px-2 py-0.5 rounded-full"></span>
+            </h3>
+            <p class="text-sm text-gray-600 mt-1">
+              <span id="signatures-resume"></span>
+              <span id="signatures-urgents" class="font-semibold text-red-600"></span>
+            </p>
+            <p class="text-xs text-gray-500 mt-0.5">Contrats de mise à disposition en attente de votre signature · À signer au plus tard <strong class="text-gray-700">2 jours ouvrés après le début de la mission</strong>.</p>
+          </div>
+          <a href="https://www.coffreo.pro" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 rounded-lg text-sm font-semibold h-10 px-4 text-white bg-gradient-to-r from-[#A63629] to-[#8B2B1F] shadow-md hover:shadow-lg transition-all">
+            Signer sur Coffreo
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg>
+          </a>
+        </div>
+        <div id="signatures-list" class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[18rem] overflow-y-auto"></div>
+      </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
@@ -563,7 +585,31 @@
     return { budget: BUDGET[chantier], missions: PLANNING_ROWS.filter(r => !chantier || r.chantier === chantier) };
   }
 
+  // Contrats de mise à disposition non signés sur Coffreo (cf. demoSignatures() dans demo-data.js).
+  function renderSignatures() {
+    const contrats = demoSignatures();
+    const n = contrats.length, urgents = contrats.filter(c => c.urgent).length;
+    document.getElementById('signatures-card').classList.toggle('hidden', !n);
+    if (!n) return;
+    document.getElementById('signatures-count').textContent = n;
+    document.getElementById('signatures-resume').textContent = `${n} contrat${n > 1 ? 's' : ''} en attente de signature`;
+    document.getElementById('signatures-urgents').textContent = urgents ? `· dont ${urgents} urgent${urgents > 1 ? 's' : ''} (délai presque dépassé)` : '';
+    document.getElementById('signatures-list').innerHTML = contrats.map(c => `
+      <div class="flex items-center gap-3 p-3 rounded-xl border ${c.urgent ? 'bg-red-50/60 border-red-200' : 'bg-gray-50 border-gray-200/60'}">
+        <div class="w-10 h-10 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0 bg-gradient-to-br from-gray-500 to-gray-600">${initials(c.interimaire)}</div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-bold text-gray-900 truncate">${c.interimaire} <span class="font-medium text-gray-500">· ${c.q}</span></p>
+          <p class="text-xs text-gray-500 truncate">${c.chantier} · mission du ${c.date}</p>
+        </div>
+        ${c.urgent
+          ? `<span class="text-[10px] font-semibold text-red-700 bg-red-100 px-2 py-1 rounded-full whitespace-nowrap">Urgent</span>`
+          : `<span class="text-[10px] font-semibold text-amber-700 bg-amber-100 px-2 py-1 rounded-full whitespace-nowrap">À signer</span>`}
+      </div>
+    `).join('');
+  }
+
   function renderDashboard(sel) {
+    renderSignatures();
     const data = dashboardData(sel);
     renderDonut(data.budget);
     renderPlanning(data.missions);

@@ -318,15 +318,6 @@
   // ---------- Data ----------
   // Intérimaires sous interdiction de chantier sont déjà exclus côté serveur — n'apparaissent jamais ici.
   // Une ligne par intérimaire et par chantier, avec les dates de ses missions sur ce chantier (plus récente en premier).
-  const INTERIMAIRES_ETOILE = [
-    { id: 1, nom: "Marco De Luca", quals: ["Chef de rang"], chantier: "FLEXI BANQUET", missions: ["23/09/2026", "20/09/2026", "17/09/2026"], enMission: true, photo: "https://i.pravatar.cc/150?img=33" },
-    { id: 2, nom: "Léa Richard", quals: ["Femme de chambre"], chantier: "FLEXI HOUSEKEEPING", missions: ["22/09/2026", "21/09/2026", "18/09/2026", "15/09/2026"], enMission: true, photo: "https://i.pravatar.cc/150?img=47" },
-    { id: 3, nom: "Anna Pizzol", quals: ["Réceptionniste"], chantier: "FLEXI HOTE/HOTESSE", missions: ["23/09/2026", "22/09/2026", "21/09/2026"], enMission: true, photo: "https://i.pravatar.cc/150?img=13" },
-    { id: 4, nom: "Julie Bernard", quals: ["Veilleur de nuit"], chantier: "FLEXI HOTE/HOTESSE", missions: ["18/09/2026"], enMission: false, photo: "https://i.pravatar.cc/150?img=29" },
-    { id: 5, nom: "Karim Traoré", quals: ["Bagagiste"], chantier: "FLEXI BAGAGERIE", missions: ["20/09/2026", "19/09/2026"], enMission: false, photo: "https://i.pravatar.cc/150?img=52" },
-    { id: 6, nom: "Julien Martin", quals: ["Commis de cuisine"], chantier: "FLEXI SOUS-CHEF", missions: ["19/09/2026"], enMission: false, photo: "https://i.pravatar.cc/150?img=15" },
-    { id: 7, nom: "Sofia Nguyen", quals: ["Femme de chambre"], chantier: "FLEXI HOUSEKEEPING", missions: ["21/09/2026", "14/09/2026"], enMission: false, photo: "https://i.pravatar.cc/150?img=65" }
-  ];
 
   let currentFilter = "recents";
   const TODAY = new Date(2026, 8, 23); // "aujourd'hui" pour la démo
@@ -405,14 +396,9 @@
   }
   // Intérimaires du client / chantier choisi dans le header.
   function getInterimaires() {
-    return demoRows('interimaires', INTERIMAIRES_ETOILE, (chantier, rand, profil) =>
-      profil.interimaires.map(i => ({
-        id: demoId(), nom: i.nom, quals: [i.q.nom], chantier, photo: i.photo,
-        missions: [...new Set(Array.from({ length: demoInt(rand, 1, 3) }, () => demoInt(rand, 0, NB_JOURS - 1)))]
-          .sort((a, b) => a - b).map(n => formatDateFr(addDays(TODAY, -n))),
-        enMission: rand() < 0.1
-      })));
+    return demoInterimairesMissions(); // cf. demo-data.js (partagé avec « Intérimaire souhaité »)
   }
+
 
   function initials(nom) {
     return nom.split(' ').map(p => p[0]).join('').toUpperCase().slice(0,2);

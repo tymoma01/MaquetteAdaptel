@@ -352,7 +352,6 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <select id="bulk-motif" class="h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs text-gray-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#A63629]"></select>
           <textarea id="bulk-justification" rows="1" placeholder="Justification commune…" class="w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#A63629] resize-none"></textarea>
-          <select id="bulk-contrat" class="hidden h-9 w-full sm:col-span-2 rounded-lg border border-gray-200 bg-white px-2 text-xs text-gray-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#A63629]"></select>
         </div>
         <div class="flex justify-end mt-2">
           <button type="button" onclick="applyMotifToAll()" class="h-8 px-3 rounded-lg text-xs font-semibold text-[#A63629] border border-[#A63629] bg-white hover:bg-red-50">Appliquer à toutes les demandes</button>
@@ -384,6 +383,9 @@
         <button id="btn-confirm-envoi" type="button" onclick="confirmEnvoi()" disabled class="h-10 px-5 rounded-lg text-sm font-semibold text-white shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none" style="background: linear-gradient(135deg, #A63629 0%, #8B2B1F 100%);">Confirmer l'envoi</button>
       </div>
     </div>
+
+    <!-- ÉTAPE 3 : récapitulatif d'envoi (demandes créées, intérimaires souhaités, nombre de contrats). -->
+    <div id="envoi-step" class="hidden p-6 space-y-4"></div>
   </div>
 </div>
 
@@ -540,7 +542,8 @@
   const STAR_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"></path></svg>`;
 
   // Demandes du client / chantier choisi dans le header.
-  const getDemandes = () => demoRows('demandes', DEMANDES_ETOILE, demoDemandes);
+  // Demandes créées depuis « Nouvelle demande » (gardées dans le navigateur) en tête de liste.
+  const getDemandes = () => [...demoNouvellesDemandes(), ...demoRows('demandes', DEMANDES_ETOILE, demoDemandes)];
 
   function render() {
     const all = getDemandes();
@@ -574,7 +577,7 @@
             </div>
             <div class="min-w-0">
               <p class="text-sm font-bold text-gray-900 truncate">${c.q} <span class="text-gray-400 font-medium">· ${c.id}</span></p>
-              <p class="text-xs text-gray-500 mt-0.5">${c.chantier} · ${c.date} · ${c.horaire}${c.horaire.includes(' / ') ? ` <span class="ml-1 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">Coupure</span>` : ''}</p>
+              <p class="text-xs text-gray-500 mt-0.5">${c.chantier} · ${c.date}${c.dateFin ? ` → ${c.dateFin}` : ''} · ${c.horaire}${c.horaire.includes(' / ') ? ` <span class="ml-1 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">Coupure</span>` : ''}</p>
               ${c.lot ? `<span class="inline-flex items-center gap-1 text-[10px] text-gray-400 mt-1"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3"><path d="m10 13-1 1a3 3 0 1 0 4 4l1-1"></path><path d="m14 11 1-1a3 3 0 1 0-4-4l-1 1"></path></svg>Saisie groupée · ${c.lot}</span>` : ''}
             </div>
           </div>
@@ -1013,6 +1016,7 @@
     renderCalendar();
     renderRecap();
     document.getElementById('motifs-step').classList.add('hidden');
+    document.getElementById('envoi-step').classList.add('hidden');
     document.getElementById('nouvelle-body').classList.remove('hidden');
     document.getElementById('nouvelle-modal').classList.remove('hidden');
   }
@@ -1027,10 +1031,7 @@
     "Tâche occasionnelle non durable"
   ];
 
-  // Demande sur plusieurs jours : le client choisit entre un contrat par jour (par défaut) ou un seul contrat
-  // couvrant toute la période — certains clients l'exigent.
-  const CONTRATS = { jour: "Un contrat par jour", periode: "Un seul contrat pour toute la période" };
-  function typeContrat(r) { return r.contrat === 'periode' ? 'periode' : 'jour'; }
+  // Un seul contrat par poste, quelle que soit la durée de la demande (un jour ou plusieurs).
 
   function collectRecapRows() {
     const keys = Object.keys(dayConfigs).filter(k => dayConfigs[k] && Object.keys(dayConfigs[k]).length > 0).sort();
@@ -1044,6 +1045,8 @@
     if (collectRecapRows().length === 0) { alert("Cliquez sur au moins un jour du calendrier pour créer une demande."); return; }
     const aCorriger = collectRecapRows().find(r => demoErreurCoupure(r));
     if (aCorriger) { alert(`Coupure à corriger — ${lineLabel(aCorriger)} du ${fmtDay(aCorriger.key)} : ${demoErreurCoupure(aCorriger)}`); return; }
+    // Pas plus d'intérimaires souhaités que de postes (le nombre de postes a pu baisser entre-temps).
+    collectRecapRows().forEach(r => { if ((r.souhaites || []).length > r.capacite) updateMotif(r.key, r.qualif, 'souhaites', r.souhaites.slice(0, r.capacite)); });
     renderMotifsStep();
     document.getElementById('fiche-liaison-check').checked = false;
     document.getElementById('nouvelle-body').classList.add('hidden');
@@ -1077,12 +1080,8 @@
     // Le bloc "même motif pour toutes" n'a d'intérêt qu'à partir de deux demandes.
     document.getElementById('motifs-bulk').classList.toggle('hidden', rows.length < 2);
     document.getElementById('bulk-motif').innerHTML = `<option value="">Motif de recours…</option>` + MOTIFS.map(m => `<option value="${m}">${m}</option>`).join('');
-    // Le choix du type de contrat commun ne concerne que les demandes sur plusieurs jours.
-    const bulkContrat = document.getElementById('bulk-contrat');
-    bulkContrat.classList.toggle('hidden', !rows.some(r => nbJours(r.key, r.dateFin) > 1));
-    bulkContrat.innerHTML = `<option value="">Contrats des demandes sur plusieurs jours…</option>` + Object.entries(CONTRATS).map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
 
-    document.getElementById('motifs-list').innerHTML = rows.map(r => {
+    document.getElementById('motifs-list').innerHTML = rows.map((r, i) => {
       const jours = nbJours(r.key, r.dateFin);
       const hVac = heuresVacation(r);
       return `
@@ -1111,13 +1110,11 @@
           </div>
         </div>
         ${jours > 1 ? `
+        <p class="mt-2 text-[11px] text-gray-500 flex items-center gap-1.5">${CONTRAT_ICON}Un seul contrat pour les ${jours} jours</p>` : ''}
         <div class="mt-2">
-          <label class="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Contrats</label>
-          <div class="flex flex-wrap gap-2">
-            ${Object.entries(CONTRATS).map(([v, l]) => `
-            <button type="button" onclick="updateMotif('${r.key}', '${jsStr(r.qualif)}', 'contrat', '${v}'); renderMotifsStep();" class="px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors ${typeContrat(r) === v ? 'border-[#A63629] bg-[#A63629] text-white' : 'border-gray-200 bg-white text-gray-700 hover:border-[#A63629]/40 hover:bg-red-50'}">${l}${v === 'jour' ? ` (${jours})` : ''}</button>`).join('')}
-          </div>
-        </div>` : ''}
+          <label class="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Intérimaire souhaité <span class="normal-case tracking-normal font-medium text-gray-400">· facultatif</span></label>
+          <div id="souhait-${i}" class="souhait-box">${htmlSouhait(i, r)}</div>
+        </div>
       </div>`;
     }).join('');
   }
@@ -1126,15 +1123,78 @@
   function applyMotifToAll() {
     const motif = document.getElementById('bulk-motif').value;
     const justification = document.getElementById('bulk-justification').value;
-    const contrat = document.getElementById('bulk-contrat').value;
-    if (!motif && !justification.trim() && !contrat) { alert("Choisissez un motif, une justification et/ou un type de contrat à appliquer."); return; }
+    if (!motif && !justification.trim()) { alert("Choisissez un motif et/ou une justification à appliquer."); return; }
     collectRecapRows().forEach(r => {
       if (motif) updateMotif(r.key, r.qualif, 'motif', motif);
       if (justification.trim()) updateMotif(r.key, r.qualif, 'justification', justification);
-      if (contrat && nbJours(r.key, r.dateFin) > 1) updateMotif(r.key, r.qualif, 'contrat', contrat);
     });
     renderMotifsStep();
   }
+
+  // ---------- Intérimaire souhaité ----------
+  // Facultatif, jusqu'à un intérimaire par poste. Seuls ceux venus chez le client ces 14 derniers jours
+  // (mêmes données que la page Intérimaires, cf. demoVenusRecemment()) sont sélectionnables.
+  const CONTRAT_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 flex-shrink-0 text-gray-400"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 13H8"></path><path d="M16 17H8"></path><path d="M16 13h-2"></path></svg>`;
+  const LOCK_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-gray-300 flex-shrink-0"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>`;
+  const SEARCH_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>`;
+  const initialesNom = nom => nom.split(' ').map(p => p[0]).join('').toUpperCase().slice(0, 2);
+  const pastilleInitiales = (nom, cls) => `<span class="${cls} rounded-full flex items-center justify-center text-white text-[9px] font-bold flex-shrink-0 bg-gradient-to-br from-[#A63629] to-[#8B2B1F]">${initialesNom(nom)}</span>`;
+  const escHtml = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+  function htmlSouhait(i, r) {
+    const liste = r.souhaites || [];
+    return `
+      ${liste.length ? `<div class="flex flex-wrap gap-1.5 mb-2">${liste.map(nom => `
+        <span class="inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full bg-[#A63629]/5 border border-[#A63629]/20 text-xs font-semibold text-gray-900">
+          ${pastilleInitiales(nom, 'w-5 h-5')}${escHtml(nom)}
+          <button type="button" onclick="retirerSouhait(${i}, '${jsStr(nom)}')" class="text-gray-400 hover:text-[#A63629]" title="Retirer" aria-label="Retirer ${escHtml(nom)}"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button>
+        </span>`).join('')}</div>` : ''}
+      ${liste.length < r.capacite ? `
+      <div class="relative">
+        ${SEARCH_ICON}
+        <input type="text" autocomplete="off" oninput="suggererSouhait(${i}, this.value)" placeholder="${liste.length ? 'Ajouter un autre intérimaire…' : "Nom de l'intérimaire…"}" class="h-9 w-full rounded-lg border border-gray-200 bg-white pl-8 pr-2 text-xs text-gray-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#A63629]">
+        <div id="souhait-sugg-${i}" class="absolute left-0 right-0 top-full mt-1 z-20"></div>
+      </div>` : `<p class="text-[11px] text-gray-500">${r.capacite > 1 ? `Un intérimaire souhaité par poste (${r.capacite} postes) : retirez-en un pour en choisir un autre.` : 'Retirez-le pour en choisir un autre.'}</p>`}
+      <p class="text-[11px] text-gray-400 mt-1">Possible uniquement pour un intérimaire venu chez vous ces 2 dernières semaines.</p>`;
+  }
+
+  function suggererSouhait(i, valeur) {
+    const box = document.getElementById(`souhait-sugg-${i}`);
+    const q = etabNormalize(valeur.trim());
+    if (q.length < 2) { box.innerHTML = ''; return; }
+    const r = collectRecapRows()[i];
+    const venus = demoVenusRecemment();
+    const res = DEMO_INTERIMAIRES.filter(p => etabNormalize(p.nom).includes(q) && !(r.souhaites || []).includes(p.nom))
+      .sort((a, b) => (b.nom in venus) - (a.nom in venus) || a.nom.localeCompare(b.nom)).slice(0, 6);
+    box.innerHTML = `<div class="rounded-lg border border-gray-200 bg-white shadow-lg divide-y divide-gray-100 overflow-hidden">${res.length ? res.map(p => p.nom in venus
+      ? `<button type="button" onclick="ajouterSouhait(${i}, '${jsStr(p.nom)}')" class="w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-red-50/50">
+          ${pastilleInitiales(p.nom, 'w-7 h-7')}
+          <span class="flex-1 min-w-0"><span class="block text-xs font-bold text-gray-900 truncate">${escHtml(p.nom)}</span><span class="block text-[11px] text-gray-500 truncate">${escHtml(p.quals.join(', '))} · venu le ${venus[p.nom].slice(0, 5)}</span></span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[#A63629] flex-shrink-0"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+        </button>`
+      : `<div class="flex items-center gap-2.5 px-3 py-2 bg-gray-50/60 cursor-not-allowed" aria-disabled="true" title="Pas venu ces 2 dernières semaines">
+          <span class="opacity-40">${pastilleInitiales(p.nom, 'w-7 h-7')}</span>
+          <span class="flex-1 min-w-0"><span class="block text-xs font-semibold text-gray-400 truncate">${escHtml(p.nom)}</span><span class="block text-[11px] text-gray-400 truncate">Pas venu ces 2 dernières semaines</span></span>
+          ${LOCK_ICON}
+        </div>`).join('')
+      : `<p class="px-3 py-2.5 text-xs text-gray-500">Aucun intérimaire trouvé. Adaptel choisira le meilleur profil disponible.</p>`}</div>`;
+  }
+
+  function majSouhaits(i, f) {
+    const r = collectRecapRows()[i];
+    const souhaites = f(r.souhaites || []);
+    updateMotif(r.key, r.qualif, 'souhaites', souhaites);
+    document.getElementById(`souhait-${i}`).innerHTML = htmlSouhait(i, { ...r, souhaites });
+    const input = document.querySelector(`#souhait-${i} input`);
+    if (input) input.focus();
+  }
+  function ajouterSouhait(i, nom) { majSouhaits(i, l => l.includes(nom) ? l : [...l, nom]); }
+  function retirerSouhait(i, nom) { majSouhaits(i, l => l.filter(n => n !== nom)); }
+
+  // Clic en dehors d'un champ « Intérimaire souhaité » : ferme ses suggestions.
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.souhait-box')) document.querySelectorAll('[id^="souhait-sugg-"]').forEach(b => b.innerHTML = '');
+  });
 
   function updateMotif(key, qualif, field, value) {
     const entry = dayConfigs[key] && dayConfigs[key][qualif];
@@ -1172,12 +1232,54 @@
       alert("Merci d'indiquer un motif et une justification pour chaque demande avant l'envoi.");
       return;
     }
-    const n = rows.length;
-    const nbContrats = rows.reduce((t, r) => t + (typeContrat(r) === 'periode' ? 1 : nbJours(r.key, r.dateFin)) * r.capacite, 0);
+    // Un seul contrat par poste, quelle que soit la durée : total = somme des postes.
+    const nbContrats = rows.reduce((t, r) => t + r.capacite, 0);
+    const base = demoProchainNumero();
+    const lot = rows.length > 1 ? `LOT-${200 + base - 5000}` : null;
+    const creees = rows.map((r, i) => ({
+      id: `DEM-${base + i}`, q: r.nom, chantier: selectedChantier, lieu: getEtabSelection().client,
+      dateISO: r.key, date: fmtDay(r.key), dateFin: r.dateFin && r.dateFin !== r.key ? fmtDay(r.dateFin) : null,
+      horaire: demoHoraire(r), debutISO: `${r.key}T${r.debut}:00`,
+      statut: 'encours', capacite: r.capacite, pourvus: 0, enAttente: 0, refuses: 0, taux: r.taux, lot,
+      motif: r.motif, justification: r.justification, souhaites: r.souhaites || [], nouvelle: true
+    }));
+    demoAjouterDemandes(creees);
     sauverDerniereDemande(rows);
     renderRepriseBar();
-    closeNouvelle();
-    alert(`Votre demande a été transmise à Adaptel : ${n} demande(s) seront créées, chacune avec sa propre qualification, son horaire, son motif et sa justification (${nbContrats} contrat(s) au total).\nAttestation fiche de liaison horodatée le ${formatHorodatage(attestationAt)}.`);
+    renderEnvoiStep(creees, nbContrats);
+    render();
+  }
+
+  function renderEnvoiStep(creees, nbContrats) {
+    const n = creees.length;
+    document.getElementById('envoi-step').innerHTML = `
+      <div class="text-center pt-2">
+        <div class="w-14 h-14 rounded-full bg-green-100 text-green-600 flex items-center justify-center mx-auto">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-7 h-7"><path d="M20 6 9 17l-5-5"></path></svg>
+        </div>
+        <h3 class="text-lg font-bold text-gray-900 mt-3">Demande transmise à Adaptel</h3>
+        <p class="text-sm text-gray-600 mt-1">${n} demande${n > 1 ? 's' : ''} créée${n > 1 ? 's' : ''} pour <strong>${escHtml(selectedChantier)}</strong> · ${nbContrats} contrat${nbContrats > 1 ? 's' : ''} au total (un par poste).</p>
+        <p class="text-[11px] text-gray-400 mt-1">Attestation fiche de liaison horodatée le ${formatHorodatage(attestationAt)}</p>
+      </div>
+      <div class="rounded-xl border border-gray-200 divide-y divide-gray-100">
+        ${creees.map(d => `
+        <a href="client-demande-detail.html?id=${d.id}" class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50">
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-bold text-gray-900 truncate">${escHtml(d.q)} <span class="text-gray-400 font-medium">· ${d.id}</span></p>
+            <p class="text-xs text-gray-500">${d.date}${d.dateFin ? ` → ${d.dateFin}` : ''} · ${d.horaire} · ${d.capacite} poste${d.capacite > 1 ? 's' : ''}</p>
+            ${d.souhaites.length ? `<p class="text-xs font-semibold text-[#A63629] truncate mt-0.5">Intérimaire${d.souhaites.length > 1 ? 's' : ''} souhaité${d.souhaites.length > 1 ? 's' : ''} : ${escHtml(d.souhaites.join(', '))}</p>` : ''}
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-xs font-bold ${DEMO_STATUTS[d.statut].cls}">${DEMO_STATUTS[d.statut].label}</span>
+        </a>`).join('')}
+      </div>
+      ${creees.some(d => d.souhaites.length) ? `<p class="text-[11px] text-gray-500">Les intérimaires souhaités sont transmis à Adaptel, sous réserve de leur disponibilité.</p>` : ''}
+      <p class="text-xs text-gray-500">Vous recevrez une notification dès qu'un intérimaire sera positionné.</p>
+      <div class="flex justify-end pt-3 border-t border-gray-200">
+        <button type="button" onclick="closeNouvelle()" class="h-10 px-5 rounded-lg text-sm font-semibold text-white shadow-md hover:shadow-lg transition-all" style="background: linear-gradient(135deg, #A63629 0%, #8B2B1F 100%);">Fermer</button>
+      </div>`;
+    document.getElementById('motifs-step').classList.add('hidden');
+    document.getElementById('envoi-step').classList.remove('hidden');
+    document.getElementById('nouvelle-modal').firstElementChild.scrollTop = 0;
   }
 
   // ---------- Reprendre la dernière demande ----------
@@ -1192,7 +1294,7 @@
       const toutes = JSON.parse(localStorage.getItem(DERNIERE_DEMANDE_KEY)) || {};
       toutes[getEtabSelection().client] = {
         chantier: selectedChantier, ref: `votre saisie du ${new Date().toLocaleDateString('fr-FR')}`,
-        lignes: rows.map(({ key, qualif, ...config }) => ({ jour: key, cle: qualif, config }))
+        lignes: rows.map(({ key, qualif, souhaites, contrat, ...config }) => ({ jour: key, cle: qualif, config }))
       };
       localStorage.setItem(DERNIERE_DEMANDE_KEY, JSON.stringify(toutes));
     } catch (e) {}

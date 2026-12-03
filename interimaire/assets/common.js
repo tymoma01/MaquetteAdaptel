@@ -92,6 +92,7 @@ function renderNav(activeHref){
     <a href="${item.href}" class="nav-pill ${item.href === activeHref ? 'active' : ''} flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-semibold transition-all whitespace-nowrap">
       ${icon(item.icon, 'w-4 h-4 flex-shrink-0')}
       <span>${item.label}</span>
+      ${item.href === 'interimaire-administratif.html' && contratsASigner().length ? `<span class="min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center" title="${contratsASigner().length} contrat(s) à signer sur Coffreo">${contratsASigner().length}</span>` : ''}
       ${item.web ? '<span class="web-only-dot w-1.5 h-1.5 rounded-full flex-shrink-0" title="Disponible sur le web uniquement"></span>' : ''}
     </a>
   `).join('');
@@ -112,6 +113,65 @@ const MISSIONS = [
   { id:'m11', statut:'terminee', qualification:'FLEXI HÔTE/HÔTESSE', etablissement:'Novotel Paris Vaugirard', dateDebut:'2026-08-27', dateFin:'2026-08-27', horaireDebut:'15:00', horaireFin:'23:00', lieu:'257 rue de Vaugirard, 75015 Paris', taux:12.50, tenue:'Tenue professionnelle sombre (non fournie)', consignes:'', releveValide:true, heuresValidees:'15:00–23:00', montant:100.00 },
   { id:'m12', statut:'annulee', qualification:'FLEXI SOUS-CHEF', etablissement:'Novotel Paris Vaugirard', dateDebut:'2026-09-20', dateFin:'2026-09-20', horaireDebut:'09:00', horaireFin:'17:00', lieu:'257 rue de Vaugirard, 75015 Paris', taux:13.10, tenue:'Tenue noire fournie sur place', consignes:'', annulePar:'Client' }
 ];
+
+/* ---------- Contrats à signer (rappel Coffreo) ----------
+   Contrats de mission en attente de signature sur Coffreo (signature hors application), à signer au plus tard
+   2 jours ouvrés après le début de la mission. En production : statut des documents Coffreo (API v1.11),
+   comme pour la vue client (cf. demoSignatures() dans client/assets/demo-data.js). */
+const DEMO_TODAY = '2026-09-23';
+const CONTRATS_A_SIGNER = ['m8', 'm4', 'm3'];
+const COFFREO_URL = 'https://www.coffreo.pro';
+function contratsASigner(){
+  const veille = new Date(DEMO_TODAY + 'T00:00:00'); veille.setDate(veille.getDate() - 1);
+  const limite = veille.toISOString().slice(0, 10);
+  return CONTRATS_A_SIGNER.map(id => MISSIONS.find(m => m.id === id)).filter(Boolean)
+    .filter(m => m.statut === 'validee' || m.statut === 'terminee')
+    .map(m => ({ m, urgent: m.dateDebut < limite }))
+    .sort((a, b) => b.urgent - a.urgent || a.m.dateDebut.localeCompare(b.m.dateDebut));
+}
+// Carte « Contrats à signer » (masquée s'il n'y a rien à signer).
+function renderContratsASigner(elId){
+  const el = document.getElementById(elId);
+  if(!el) return;
+  const l = contratsASigner();
+  el.classList.toggle('hidden', !l.length);
+  if(!l.length){ el.innerHTML = ''; return; }
+  const urg = l.filter(c => c.urgent).length;
+  el.innerHTML = `
+    <div class="card rounded-2xl p-5 sm:p-6 shadow-sm" style="border-color:rgba(166,54,41,.35)">
+      <div class="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <h2 class="flex items-center gap-2 text-primary font-bold">
+            ${icon('fileCheck', 'w-5 h-5 brand-text')}
+            Contrats à signer
+            <span class="brand-grad text-white text-[11px] font-bold px-2 py-0.5 rounded-full">${l.length}</span>
+          </h2>
+          <p class="text-sm text-secondary mt-1">
+            ${l.length} contrat${l.length > 1 ? 's' : ''} de mission en attente de signature
+            ${urg ? `<span class="font-semibold text-red-600">· dont ${urg} urgent${urg > 1 ? 's' : ''} (délai presque dépassé)</span>` : ''}
+          </p>
+          <p class="text-xs text-secondary mt-0.5">À signer sur Coffreo au plus tard <strong class="text-primary">2 jours ouvrés après le début de la mission</strong>, avec vos identifiants habituels.</p>
+        </div>
+        <a href="${COFFREO_URL}" target="_blank" rel="noopener" class="btn-primary inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg text-sm font-semibold whitespace-nowrap">
+          Signer sur Coffreo ${icon('externalLink', 'w-4 h-4')}
+        </a>
+      </div>
+      <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        ${l.map(({ m, urgent }) => `
+          <div class="flex items-center gap-3 p-3 rounded-xl border ${urgent ? 'border-red-300' : 'border-default muted'}" style="${urgent ? 'background:rgba(239,68,68,.08)' : ''}">
+            <div class="w-10 h-10 rounded-xl brand-grad text-white flex flex-col items-center justify-center leading-none flex-shrink-0">
+              <span class="text-sm font-bold">${m.dateDebut.slice(8, 10)}</span>
+              <span class="text-[9px] uppercase">${new Date(m.dateDebut + 'T00:00:00').toLocaleDateString('fr-FR', { month:'short' }).replace('.', '')}</span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-bold text-primary truncate">${m.qualification}</p>
+              <p class="text-xs text-secondary truncate">${m.etablissement} · mission du ${formatDateShortFR(m.dateDebut)}</p>
+            </div>
+            ${urgent ? '<span class="badge" style="background:#fee2e2;color:#b91c1c">Urgent</span>' : '<span class="badge badge-proposee">À signer</span>'}
+          </div>`).join('')}
+      </div>
+    </div>`;
+}
 
 const STATUT_LABEL = { proposee:'Proposée', validee:'Confirmée', terminee:'Terminée', annulee:'Annulée' };
 

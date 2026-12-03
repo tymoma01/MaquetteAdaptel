@@ -229,6 +229,72 @@ function demoPlanning(chantier, rand, profil) {
   return [{ chantier, label: chantier, missions }];
 }
 
+// ---------- Intérimaires venus chez le client ----------
+// Missions des 14 derniers jours (du 10 au 23/09) par intérimaire et par chantier — partagées entre la page
+// Intérimaires et le champ « Intérimaire souhaité » d'une nouvelle demande.
+const DEMO_AUJOURDHUI = new Date(2026, 8, 23);
+const DEMO_NB_JOURS_RECENTS = 14;
+const DEMO_INTERIMAIRES_ETOILE = [
+  { id: 1, nom: "Marco De Luca", quals: ["Chef de rang"], chantier: "FLEXI BANQUET", missions: ["23/09/2026", "20/09/2026", "17/09/2026"], enMission: true, photo: "https://i.pravatar.cc/150?img=33" },
+  { id: 2, nom: "Léa Richard", quals: ["Femme de chambre"], chantier: "FLEXI HOUSEKEEPING", missions: ["22/09/2026", "21/09/2026", "18/09/2026", "15/09/2026"], enMission: true, photo: "https://i.pravatar.cc/150?img=47" },
+  { id: 3, nom: "Anna Pizzol", quals: ["Réceptionniste"], chantier: "FLEXI HOTE/HOTESSE", missions: ["23/09/2026", "22/09/2026", "21/09/2026"], enMission: true, photo: "https://i.pravatar.cc/150?img=13" },
+  { id: 4, nom: "Julie Bernard", quals: ["Veilleur de nuit"], chantier: "FLEXI HOTE/HOTESSE", missions: ["18/09/2026"], enMission: false, photo: "https://i.pravatar.cc/150?img=29" },
+  { id: 5, nom: "Karim Traoré", quals: ["Bagagiste"], chantier: "FLEXI BAGAGERIE", missions: ["20/09/2026", "19/09/2026"], enMission: false, photo: "https://i.pravatar.cc/150?img=52" },
+  { id: 6, nom: "Julien Martin", quals: ["Commis de cuisine"], chantier: "FLEXI SOUS-CHEF", missions: ["19/09/2026"], enMission: false, photo: "https://i.pravatar.cc/150?img=15" },
+  { id: 7, nom: "Sofia Nguyen", quals: ["Femme de chambre"], chantier: "FLEXI HOUSEKEEPING", missions: ["21/09/2026", "14/09/2026"], enMission: false, photo: "https://i.pravatar.cc/150?img=65" }
+];
+// "JJ/MM/AAAA" du jour situé n jours avant aujourd'hui (démo).
+const demoJoursAvant = n => {
+  const d = new Date(DEMO_AUJOURDHUI.getFullYear(), DEMO_AUJOURDHUI.getMonth(), DEMO_AUJOURDHUI.getDate() - n);
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+};
+const demoDateFrISO = s => s.split('/').reverse().join('-');
+
+// Une ligne par intérimaire et par chantier du client / chantier choisi dans le header.
+function demoInterimairesMissions() {
+  return demoRows('interimaires', DEMO_INTERIMAIRES_ETOILE, (chantier, rand, profil) =>
+    profil.interimaires.map(i => ({
+      id: demoId(), nom: i.nom, quals: [i.q.nom], chantier, photo: i.photo,
+      missions: [...new Set(Array.from({ length: demoInt(rand, 1, 3) }, () => demoInt(rand, 0, DEMO_NB_JOURS_RECENTS - 1)))]
+        .sort((a, b) => a - b).map(demoJoursAvant),
+      enMission: rand() < 0.1
+    })));
+}
+
+// Intérimaires venus ces 14 derniers jours : { nom: date de la dernière mission "JJ/MM/AAAA" }.
+function demoVenusRecemment() {
+  const limite = demoDateFrISO(demoJoursAvant(DEMO_NB_JOURS_RECENTS));
+  const venus = {};
+  demoInterimairesMissions().forEach(r => r.missions.forEach(date => {
+    const iso = demoDateFrISO(date);
+    if (iso >= limite && (!venus[r.nom] || iso > demoDateFrISO(venus[r.nom]))) venus[r.nom] = date;
+  }));
+  return venus;
+}
+
+// ---------- Demandes créées depuis la maquette ----------
+// Les demandes envoyées depuis « Nouvelle demande » sont gardées dans le navigateur, par client, pour
+// apparaître dans la liste des demandes et dans leur fiche détail.
+const DEMO_NOUVELLES_KEY = 'adaptel-nouvelles-demandes';
+function demoNouvellesToutes() {
+  try { return JSON.parse(localStorage.getItem(DEMO_NOUVELLES_KEY)) || {}; } catch (e) { return {}; }
+}
+// Demandes créées pour le client du header (filtrées sur son chantier, sauf `tousChantiers`).
+function demoNouvellesDemandes(tousChantiers = false) {
+  const sel = getEtabSelection();
+  return (demoNouvellesToutes()[sel.client] || []).filter(d => tousChantiers || !sel.chantier || d.chantier === sel.chantier);
+}
+function demoAjouterDemandes(demandes) {
+  const toutes = demoNouvellesToutes();
+  const client = getEtabSelection().client;
+  toutes[client] = [...demandes, ...(toutes[client] || [])];
+  try { localStorage.setItem(DEMO_NOUVELLES_KEY, JSON.stringify(toutes)); } catch (e) {}
+}
+// Prochain numéro libre pour une demande créée (après les numéros de démo, uniques sur tous les clients).
+function demoProchainNumero() {
+  return 5000 + Object.values(demoNouvellesToutes()).flat().length;
+}
+
 // ---------- Intérimaires favoris ----------
 // Un favori vaut pour un intérimaire chez un client (tous chantiers confondus). Il se marque depuis la page
 // Intérimaires ou depuis la fiche d'une demande staffée : on le mémorise (localStorage) pour que les deux pages
@@ -360,3 +426,56 @@ function demoRetirerQualif(q) {
   else modifs.retirees.push(demoQualifCle(q));
   demoQualifsSauver();
 }
+
+// ---------- Contrats de mise à disposition à signer (Coffreo) ----------
+// Le client signe sur Coffreo le contrat de mise à disposition de chaque intérimaire, au plus tard 2 jours ouvrés
+// après le début de la mission. En démo : une mission pourvue sur deux (depuis le 16/09) n'est pas encore signée.
+// En production : Adaptel stocke le document_id (ou l'oid) de chaque contrat déposé sur Coffreo, interroge
+// régulièrement l'API v1.11 — GET /v1.11/documents/{customerId}/{entityId}/{keyId}/status?oids[]=… (keyId = le
+// client) — et garde en base ceux au statut « en attente de signature ». Cette fonction lira alors cette table.
+
+// Missions pourvues de Hyatt Étoile, reprises des demandes saisies à la main (DEMANDES_ETOILE de client-demandes.html).
+const DEMO_MISSIONS_POURVUES_ETOILE = [
+  { id: "DEM-1039", q: "Femme de chambre", chantier: "FLEXI HOUSEKEEPING", dateISO: "2026-09-23", date: "23/09/2026", statut: "staffee", interimaires: ["Léa Richard", "Sofia Nguyen"] },
+  { id: "DEM-1040", q: "Chef de rang", chantier: "FLEXI BANQUET", dateISO: "2026-09-23", date: "23/09/2026", statut: "staffee", interimaires: ["Marco De Luca"], annulationDemandee: true },
+  { id: "DEM-1030", q: "Réceptionniste", chantier: "FLEXI HOTE/HOTESSE", dateISO: "2026-09-22", date: "22/09/2026", statut: "termine", interimaires: ["Anna Pizzol"] },
+  { id: "DEM-1031", q: "Femme de chambre", chantier: "FLEXI HOUSEKEEPING", dateISO: "2026-09-22", date: "22/09/2026", statut: "termine", interimaires: ["Léa Richard", "Sofia Nguyen"] },
+  { id: "DEM-1029", q: "Réceptionniste", chantier: "FLEXI HOTE/HOTESSE", dateISO: "2026-09-21", date: "21/09/2026", statut: "termine", interimaires: ["Anna Pizzol"] },
+  { id: "DEM-1021", q: "Commis de cuisine", chantier: "FLEXI SOUS-CHEF", dateISO: "2026-09-19", date: "19/09/2026", statut: "termine", interimaires: ["Julien Martin"] }
+];
+
+// Contrats à signer pour le client / chantier du header : { id, interimaire, q, chantier, date, dateISO, urgent }.
+// Le tirage « une sur deux » se fait sur tous les chantiers du client, pour qu'un contrat reste le même
+// qu'on regarde un chantier ou tout le client. Urgent = mission commencée avant le 22/09 (délai presque dépassé).
+function demoSignatures() {
+  const chantier = getEtabSelection().chantier;
+  return demoRows('demandes', DEMO_MISSIONS_POURVUES_ETOILE, demoDemandes, true)
+    .filter(d => (d.statut === 'staffee' || d.statut === 'termine') && (d.interimaires || []).length
+      && !d.annulationDemandee && d.dateISO >= '2026-09-16')
+    .filter((d, i) => i % 2 === 0 && (!chantier || d.chantier === chantier))
+    .flatMap(d => d.interimaires.map(nom => ({
+      id: d.id, interimaire: nom, q: d.q, chantier: d.chantier, date: d.date, dateISO: d.dateISO, urgent: d.dateISO < '2026-09-22'
+    })))
+    .sort((a, b) => b.urgent - a.urgent || a.dateISO.localeCompare(b.dateISO));
+}
+
+// Pastille du bouton Coffreo de l'en-tête : nombre de contrats à signer (masquée s'il n'y en a aucun).
+function demoMajPastilleCoffreo() {
+  const lien = document.querySelector('header a[href^="https://www.coffreo.pro"]');
+  if (!lien) return;
+  const n = demoSignatures().length;
+  let pastille = lien.querySelector('.coffreo-pastille');
+  if (!pastille) {
+    lien.classList.add('relative');
+    pastille = document.createElement('span');
+    pastille.className = 'coffreo-pastille absolute -top-1.5 -right-1.5 flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white bg-red-600 rounded-full ring-2 ring-white';
+    lien.appendChild(pastille);
+  }
+  pastille.textContent = n;
+  pastille.classList.toggle('hidden', !n);
+  lien.title = n
+    ? `${n} contrat${n > 1 ? 's' : ''} de mise à disposition à signer sur Coffreo`
+    : 'Ouvrir Coffreo Pro — gestion documentaire & signature électronique';
+}
+demoMajPastilleCoffreo();
+document.addEventListener('etab-change', demoMajPastilleCoffreo);

@@ -47,6 +47,9 @@
     </div>
   </div>
 
+  <!-- CONTRATS A SIGNER (Coffreo) — cf. contratsASigner() dans assets/common.js. Masqué s'il n'y a rien à signer. -->
+  <section id="contrats-a-signer" class="hidden"></section>
+
   <!-- HEADER PROFIL -->
   <section class="relative overflow-visible rounded-3xl card shadow-xl">
     <div class="relative grid gap-4 lg:grid-cols-[1.3fr,0.7fr] p-5 lg:p-6">
@@ -248,6 +251,7 @@
   }
 
   function renderDashboard(){
+    renderContratsASigner('contrats-a-signer');
     const proposees = MISSIONS.filter(m => m.statut === 'proposee');
     document.getElementById('proposees-section').classList.toggle('hidden', proposees.length === 0);
     document.getElementById('proposees-list').innerHTML = proposees.map(m => missionCardHTML(m)).join('');

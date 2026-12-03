@@ -97,6 +97,9 @@
     </a>
   </section>
 
+  <!-- CONTRATS A SIGNER (Coffreo) — cf. contratsASigner() dans assets/common.js -->
+  <section id="contrats-a-signer" class="hidden"></section>
+
   <!-- HISTORIQUE DES DEMANDES -->
   <section class="rounded-3xl card shadow-lg overflow-hidden">
     <div class="p-5 border-b border-default">
@@ -188,6 +191,7 @@
     toast(`Votre demande "${currentRequestType}" a été transmise à votre agence.`, 'success');
   }
   document.addEventListener('DOMContentLoaded', renderDemandes);
+  document.addEventListener('DOMContentLoaded', () => renderContratsASigner('contrats-a-signer'));
 </script>
 </body>
 </html>

@@ -201,6 +201,13 @@
             <p class="text-[11px] text-gray-400 mt-3">Ces répartitions sont des compteurs agrégés — l'identité des candidats non retenus n'est jamais communiquée.</p>
           </div>
 
+          <!-- INTERIMAIRE(S) SOUHAITE(S) : choisi(s) par le client à la création de la demande (facultatif). -->
+          <div id="souhaites-block" class="hidden bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+            <h3 id="souhaites-titre" class="font-bold text-gray-900 mb-3">Intérimaire souhaité</h3>
+            <div id="c-souhaites" class="flex flex-wrap gap-2"></div>
+            <p class="text-[11px] text-gray-400 mt-3">Demande transmise à Adaptel, sous réserve de sa disponibilité.</p>
+          </div>
+
           <!-- INTERIMAIRE(S) POSITIONNE(S) -->
           <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
             <h3 class="font-bold text-gray-900 mb-4">Intérimaire(s) positionné(s)</h3>
@@ -453,14 +460,16 @@
   function load() {
     const id = new URLSearchParams(window.location.search).get('id') || DEMANDES[0].id;
     // Demande saisie à la main (Hyatt Étoile) ou générée pour le client choisi dans le header (cf. demo-data.js).
-    const c = DEMANDES.find(x => x.id === id) || demoRows('demandes', [], demoDemandes).find(x => x.id === id) || DEMANDES[0];
+    // Les demandes créées depuis « Nouvelle demande » sont gardées dans le navigateur (cf. demoNouvellesDemandes()).
+    const nouvelles = demoNouvellesDemandes(true);
+    const c = nouvelles.find(x => x.id === id) || DEMANDES.find(x => x.id === id) || demoRows('demandes', [], demoDemandes).find(x => x.id === id) || DEMANDES[0];
     const meta = DEMO_STATUTS[c.statut];
 
     document.getElementById('c-titre').textContent = `${c.q} — ${c.id}`;
     document.getElementById('c-sous-titre').textContent = `${c.chantier} · ${c.lieu}`;
     document.getElementById('c-statut').textContent = meta.label;
     document.getElementById('c-statut').className = `px-3 py-1.5 rounded-full text-sm font-bold ${meta.cls}`;
-    document.getElementById('c-periode').textContent = `${c.date} · ${c.horaire}`;
+    document.getElementById('c-periode').textContent = `${c.date}${c.dateFin ? ` → ${c.dateFin}` : ''} · ${c.horaire}`;
     document.getElementById('c-taux').textContent = `${c.taux.toFixed(2)} €/h`;
     document.getElementById('c-capacite').textContent = `${c.pourvus}/${c.capacite} poste(s)`;
     document.getElementById('c-lieu').textContent = c.lieu;
@@ -468,7 +477,7 @@
     if (c.lot) {
       document.getElementById('c-lot').classList.remove('hidden');
       document.getElementById('c-lot').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="m10 13-1 1a3 3 0 1 0 4 4l1-1"></path><path d="m14 11 1-1a3 3 0 1 0-4-4l-1 1"></path></svg> Issue d'une saisie groupée · ${c.lot}`;
-      const lotRows = DEMANDES.filter(x => x.lot === c.lot);
+      const lotRows = [...nouvelles, ...DEMANDES].filter(x => x.lot === c.lot);
       document.getElementById('lot-block').classList.remove('hidden');
       document.getElementById('lot-list').innerHTML = lotRows.map(x => `
         <a href="client-demande-detail.html?id=${x.id}" class="flex items-center justify-between px-3 py-2 rounded-lg text-sm ${x.id===c.id ? 'bg-red-50 border border-[#A63629]/30' : 'hover:bg-gray-50'}">
@@ -484,6 +493,15 @@
     document.getElementById('c-attente').textContent = c.enAttente;
     document.getElementById('c-valides').textContent = c.pourvus;
     document.getElementById('c-refuses').textContent = c.refuses;
+
+    // intérimaire(s) souhaité(s)
+    const souhaites = c.souhaites || [];
+    document.getElementById('souhaites-block').classList.toggle('hidden', !souhaites.length);
+    document.getElementById('souhaites-titre').textContent = souhaites.length > 1 ? 'Intérimaires souhaités' : 'Intérimaire souhaité';
+    document.getElementById('c-souhaites').innerHTML = souhaites.map(nom => `
+      <span class="inline-flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-[#A63629]/5 border border-[#A63629]/20 text-sm font-semibold text-gray-900">
+        ${avatarHtml(nom, 'w-7 h-7', 'text-[10px]')}${nom}
+      </span>`).join('');
 
     // interimaires
     const interimBox = document.getElementById('c-interimaires');

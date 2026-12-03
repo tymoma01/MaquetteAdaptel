@@ -188,6 +188,20 @@ function setTab(k){
 function push(name){ closeSheet(); S.stack.push({ name }); render('push'); }
 function back(){ S.stack.pop(); render('pop'); }
 function goDispoWeek(ws){ S.dispoWeek = ws; S.tab = 'dispos'; S.stack = []; closeSheet(); render('fade'); }
+/* Disponibilités obligatoires : tant que la semaine prochaine n'est pas validée, l'application est verrouillée
+   (tout est flouté) sauf l'onglet Dispos. */
+const dispoWeekDue = () => mondayOf(addDays(TODAY, 7));
+const dispoLocked = () => !S.dispoValidated[dispoWeekDue()];
+const screenLocked = () => dispoLocked() && (S.stack.length > 0 || S.tab !== 'dispos');
+function gateHTML(){
+  const ws = dispoWeekDue();
+  return `<div class="gate"><div class="card gate-card">
+    <div class="icon-tile mx-auto" style="background:var(--warn);color:#fff">${icon('calendarCheck', 'w-[22px] h-[22px]')}</div>
+    <p class="text-[19px] font-extrabold mt-4 leading-tight">Renseignez vos disponibilités</p>
+    <p class="sub text-[13.5px] mt-2">Étape obligatoire pour accéder à l’application. Confirmez vos disponibilités de la semaine du <b class="text-[var(--text-primary)]">${fmtDM(ws)} au ${fmtDM(addDays(ws, 6))}</b> : sans elles, les équipes planning ne peuvent pas vous proposer de missions.</p>
+    <button class="btn btn-primary w-full mt-5" onclick="goDispoWeek('${ws}')">${icon('calendarCheck', 'w-[18px] h-[18px]')} Renseigner mes dispos</button>
+  </div></div>`;
+}
 function goHistorique(filter){ S.planMode = 'historique'; S.histFilter = filter || 'toutes'; S.q = ''; S.tab = 'planning'; S.stack = []; closeSheet(); render('fade'); }
 
 function render(anim){
@@ -198,7 +212,8 @@ function render(anim){
   const keep = prev && prev.dataset.key === key && !anim;
   const st = keep && prev.querySelector('.scroll') ? prev.querySelector('.scroll').scrollTop : 0;
   const html = top ? PUSHED[top.name]() : SCREENS[S.tab]();
-  view.innerHTML = `<section class="screen ${anim ? 'anim-' + anim : ''}" data-key="${key}">${html}</section>`;
+  const locked = screenLocked();
+  view.innerHTML = `<section class="screen ${anim ? 'anim-' + anim : ''} ${locked ? 'locked' : ''}" data-key="${key}" ${locked ? 'inert aria-hidden="true"' : ''}>${html}</section>${locked ? gateHTML() : ''}`;
   if(keep && view.querySelector('.scroll')) view.querySelector('.scroll').scrollTop = st;
   renderTabbar();
   bindSwipeCards(view);
@@ -208,10 +223,10 @@ function render(anim){
 
 function renderTabbar(){
   const props = MISSIONS.filter(m => m.statut === 'proposee').length;
-  const weekTodo = !S.dispoValidated[mondayOf(addDays(TODAY, 7))];
+  const weekTodo = dispoLocked();
   const active = S.stack.length ? null : S.tab;
   $('#tabbar').innerHTML = TABS.map(t => `
-    <button class="tab ${t.k === active || (!active && t.k === S.tab) ? 'active' : ''}" onclick="setTab('${t.k}')" aria-label="${t.l}">
+    <button class="tab ${t.k === active || (!active && t.k === S.tab) ? 'active' : ''} ${weekTodo && t.k !== 'dispos' ? 'locked' : ''}" onclick="setTab('${t.k}')" aria-label="${t.l}">
       <span class="ic">${icon(t.i, 'w-[22px] h-[22px]')}</span>${t.l}
       ${t.k === 'accueil' && props ? `<span class="nb">${props}</span>` : ''}
       ${t.k === 'dispos' && weekTodo ? '<span class="ndot"></span>' : ''}
@@ -702,6 +717,8 @@ function screenDispos(){
   <header class="hdr"><h1>Disponibilités</h1>
     <button class="icon-btn filled" onclick="openRule()" aria-label="Ajouter une règle">${icon('plus', 'w-5 h-5')}</button></header>
   <div class="scroll">
+    ${dispoLocked() ? `
+    <div class="notice st-proposee mb-3">${icon('lock', 'w-4 h-4')}<span><b>Application verrouillée</b> jusqu’à la validation de la semaine du ${fmtDM(dispoWeekDue())} au ${fmtDM(addDays(dispoWeekDue(), 6))}.${ws !== dispoWeekDue() ? ` <button class="link font-semibold" onclick="goDispoWeek('${dispoWeekDue()}')">Y aller</button>` : ''}</span></div>` : ''}
     <div class="flex items-center gap-2.5 px-1 -mt-1 mb-3 text-[12.5px] text-secondary"><span class="live"></span><span><b class="text-[var(--text-primary)]">Synchronisé avec Opérations</b> · visible en temps réel par les équipes planning</span></div>
 
     <div class="card p-4">
@@ -782,12 +799,13 @@ function weekShift(dir){
   S.dispoWeek = n; tap(); render();
 }
 function validateWeek(ws){
+  const wasLocked = dispoLocked();
   const snap = JSON.stringify(DISPO_ENTRIES);
   const vides = [...Array(7)].map((_, i) => addDays(ws, i)).filter(d => d >= TODAY && dayStatus(d).kind === 'vide');
   vides.forEach(iso => DISPO_ENTRIES.push({ id:uid(), type:'indispo', recurrence:'aucune', date:iso, motif:'Non renseigné — indisponible à la validation de la semaine' }));
   S.dispoValidated[ws] = true;
   tap(); render();
-  toast(vides.length ? `Semaine validée · ${vides.length} jour${vides.length > 1 ? 's' : ''} passé${vides.length > 1 ? 's' : ''} en indisponible` : 'Semaine validée', {
+  toast((vides.length ? `Semaine validée · ${vides.length} jour${vides.length > 1 ? 's' : ''} passé${vides.length > 1 ? 's' : ''} en indisponible` : 'Semaine validée') + (wasLocked && !dispoLocked() ? ' · application déverrouillée' : ''), {
     type:'success', undo:() => { DISPO_ENTRIES = JSON.parse(snap); delete S.dispoValidated[ws]; render(); }
   });
 }
@@ -1147,6 +1165,7 @@ const PUSHED = { notifs:screenNotifs, profil:screenProfil };
    Bottom sheet
    ========================================================= */
 function openSheet(body, foot){
+  if(screenLocked()){ toast('Renseignez d’abord vos disponibilités'); return; }
   const L = $('#sheet-layer');
   L.innerHTML = `<div class="sheet-backdrop" onclick="closeSheet()"></div>
     <div class="sheet" role="dialog" aria-modal="true"><div class="grab-zone"><div class="grabber"></div></div>
@@ -1254,6 +1273,7 @@ function onbHTML(){
 function onbSave(){
   if(OB.end <= OB.start){ toast('L’heure de fin doit être après l’heure de début'); return; }
   DISPO_ENTRIES.push({ id:uid(), type:'dispo', recurrence:'hebdomadaire', jours:WEEK.filter(j => OB.jours.includes(j)), heureDebut:OB.start, heureFin:OB.end });
+  S.dispoValidated[dispoWeekDue()] = true;
   onbGo(2); render();
 }
 
@@ -1287,7 +1307,8 @@ const DEMO = {
   contrats:() => { S.tab = 'accueil'; S.stack = []; render('fade'); setTimeout(openContrats, 150); },
   profil:() => { S.tab = 'accueil'; S.stack = []; push('profil'); },
   notifs:() => { S.stack = []; push('notifs'); },
-  onboarding:() => openOnboarding()
+  onboarding:() => openOnboarding(),
+  blocage:() => { delete S.dispoValidated[dispoWeekDue()]; setTab('accueil'); }
 };
 
 document.addEventListener('DOMContentLoaded', () => {

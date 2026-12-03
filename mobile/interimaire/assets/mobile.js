@@ -712,35 +712,50 @@ function screenDispos(){
   const exacts = DISPO_ENTRIES.filter(e => e.recurrence === 'aucune' && e.date >= TODAY).sort((a, b) => a.date.localeCompare(b.date));
   const canPrev = ws > mondayOf(TODAY);
   const fullyPast = addDays(ws, 6) < TODAY;
+  const focus = dispoLocked() && ws === dispoWeekDue();   // semaine bloquante affichée : on met en avant ce qui manque
+  const syncAndProgress = `
+    <div class="flex items-center gap-2.5 px-1 ${focus ? 'mt-4' : '-mt-1'} mb-3 text-[12.5px] text-secondary"><span class="live"></span><span><b class="text-[var(--text-primary)]">Synchronisé avec Opérations</b> · visible en temps réel par les équipes planning</span></div>
+    <div class="card p-4">
+      <div class="flex items-center justify-between"><p class="font-semibold text-[14px]">14 prochains jours</p><p class="text-[14px] font-bold" style="color:${filled < 14 ? 'var(--warn-fg)' : 'var(--ok-fg)'}">${filled}/14 renseignés</p></div>
+      <div class="progress mt-2.5"><i style="width:${filled / 14 * 100}%;background:${filled < 14 ? 'var(--warn)' : 'var(--ok)'}"></i></div>
+      <p class="sub mt-2">Adaptel demande un renseignement fiable sur au moins les 14 prochains jours.</p>
+    </div>`;
 
   return `
   <header class="hdr"><h1>Disponibilités</h1>
     <button class="icon-btn filled" onclick="openRule()" aria-label="Ajouter une règle">${icon('plus', 'w-5 h-5')}</button></header>
   <div class="scroll">
-    ${dispoLocked() ? `
-    <div class="notice st-proposee mb-3">${icon('lock', 'w-4 h-4')}<span><b>Application verrouillée</b> jusqu’à la validation de la semaine du ${fmtDM(dispoWeekDue())} au ${fmtDM(addDays(dispoWeekDue(), 6))}.${ws !== dispoWeekDue() ? ` <button class="link font-semibold" onclick="goDispoWeek('${dispoWeekDue()}')">Y aller</button>` : ''}</span></div>` : ''}
-    <div class="flex items-center gap-2.5 px-1 -mt-1 mb-3 text-[12.5px] text-secondary"><span class="live"></span><span><b class="text-[var(--text-primary)]">Synchronisé avec Opérations</b> · visible en temps réel par les équipes planning</span></div>
-
-    <div class="card p-4">
-      <div class="flex items-center justify-between"><p class="font-semibold text-[14px]">14 prochains jours</p><p class="text-[14px] font-bold" style="color:${filled < 14 ? 'var(--warn-fg)' : 'var(--ok-fg)'}">${filled}/14 renseignés</p></div>
-      <div class="progress mt-2.5"><i style="width:${filled / 14 * 100}%;background:${filled < 14 ? 'var(--warn)' : 'var(--ok)'}"></i></div>
-      <p class="sub mt-2">Adaptel demande un renseignement fiable sur au moins les 14 prochains jours.</p>
-    </div>
-
-    <div class="card mt-3 overflow-hidden" data-hswipe="weekShift">
+    ${focus ? `
+    <div class="lock-focus mb-3">
+      <div class="flex items-center gap-3">
+        <div class="icon-tile" style="background:var(--warn);color:#fff">${icon('lock', 'w-[20px] h-[20px]')}</div>
+        <div class="flex-1 min-w-0">
+          <p class="font-extrabold text-[17px] leading-tight">${vides ? `${vides} jour${vides > 1 ? 's' : ''} à renseigner` : 'Il ne reste qu’à valider'}</p>
+          <p class="text-[13px] mt-0.5 opacity-90">pour débloquer l’application</p>
+        </div>
+      </div>
+      <ol class="lock-steps">
+        <li class="${vides ? '' : 'done'}"><span>${vides ? '1' : icon('check', 'w-3.5 h-3.5')}</span><div>Touchez chaque jour <b>en orange</b> : disponible ou indisponible</div></li>
+        <li><span>2</span><div>Validez la semaine du ${fmtDM(ws)} au ${fmtDM(addDays(ws, 6))}</div></li>
+      </ol>
+    </div>` : dispoLocked() ? `
+    <div class="notice st-proposee mb-3">${icon('lock', 'w-4 h-4')}<span><b>Application verrouillée</b> jusqu’à la validation de la semaine du ${fmtDM(dispoWeekDue())} au ${fmtDM(addDays(dispoWeekDue(), 6))}. <button class="link font-semibold" onclick="goDispoWeek('${dispoWeekDue()}')">Y aller</button></span></div>` : ''}
+    ${focus ? '' : syncAndProgress}
+    <div class="card ${focus ? 'week-focus' : 'mt-3'} overflow-hidden" data-hswipe="weekShift">
       <div class="flex items-center justify-between p-2 pb-1">
         <button class="icon-btn sm" ${canPrev ? '' : 'disabled style="opacity:.3"'} onclick="weekShift(-1)" aria-label="Semaine précédente">${icon('chevronLeft', 'w-5 h-5')}</button>
         <div class="text-center"><p class="text-[16px] font-bold">${fmtDM(ws)} – ${fmtDM(addDays(ws, 6))}</p><p class="sub">${ws === mondayOf(TODAY) ? 'Cette semaine' : ws === mondayOf(addDays(TODAY, 7)) ? 'Semaine prochaine' : `Dans ${Math.round(daysBetween(mondayOf(TODAY), ws) / 7)} semaines`}</p></div>
         <button class="icon-btn sm" onclick="weekShift(1)" aria-label="Semaine suivante">${icon('chevronRight', 'w-5 h-5')}</button>
       </div>
-      <div class="mt-1">${days.map(dayRowHTML).join('')}</div>
+      <div class="mt-1">${days.map(d => dayRowHTML(d, focus)).join('')}</div>
       <div class="p-3 pt-2">
         ${fullyPast ? '' : validated
           ? `<div class="notice st-validee justify-center font-semibold">${icon('checkBig', 'w-[18px] h-[18px]')} Semaine validée</div>`
-          : `<button class="btn btn-primary w-full" onclick="validateWeek('${ws}')">${icon('check', 'w-[18px] h-[18px]')} Valider la semaine</button>
+          : `<button class="btn btn-primary w-full ${focus && !vides ? 'btn-pulse' : ''}" onclick="validateWeek('${ws}')">${icon(focus ? 'lock' : 'check', 'w-[18px] h-[18px]')} ${focus ? 'Valider et débloquer l’app' : 'Valider la semaine'}</button>
              <p class="sub text-center mt-2">${vides ? `${vides} jour${vides > 1 ? 's' : ''} non renseigné${vides > 1 ? 's' : ''} → passera${vides > 1 ? 'ont' : ''} en indisponible` : 'Tous les jours sont renseignés'}</p>`}
       </div>
     </div>
+    ${focus ? syncAndProgress : ''}
 
     <div class="section-title"><span>Règles chaque semaine</span><button class="link" onclick="openRule()">+ Ajouter</button></div>
     <div class="list">
@@ -766,22 +781,23 @@ function screenDispos(){
     <p class="sub px-1 mt-2">Appliqués automatiquement (repos au 7ᵉ jour consécutif, 11 h minimum entre deux missions). Non modifiables : seules les équipes Adaptel peuvent les lever.</p>
   </div>`;
 }
-function dayRowHTML(iso){
+function dayRowHTML(iso, focus){
   const st = dayStatus(iso), d = D(iso), past = iso < TODAY;
+  const todo = focus && !past && st.kind === 'vide';
   const ms = MISSIONS.filter(m => m.dateDebut === iso && (m.statut === 'validee' || m.statut === 'proposee'));
   const title = { dispo:'Disponible', indispo:'Indisponible', auto:'Repos automatique', vide:'Non renseigné' }[st.kind];
   const sub = st.kind === 'dispo' ? (st.hours || 'Toute la journée') + (st.recurring ? ' · chaque semaine' : '')
     : st.kind === 'indispo' ? esc(st.motif || '') + (st.recurring ? ' · chaque semaine' : '')
     : st.kind === 'auto' ? st.label
     : '<span style="color:var(--warn-fg)">Touchez pour renseigner</span>';
-  return `<button class="day-row k-${st.kind} ${past ? 'past' : ''}" onclick="openDay('${iso}')">
+  return `<button class="day-row k-${st.kind} ${past ? 'past' : ''} ${todo ? 'todo' : ''} ${focus && !todo ? 'done' : ''}" onclick="openDay('${iso}')">
     <div class="day-num ${iso === TODAY ? 'today' : ''}"><span>${DOW[d.getDay()]}</span><b>${d.getDate()}</b></div>
     <div class="flex-1 min-w-0">
-      <p class="font-semibold text-[15px]">${title}</p>
+      <p class="font-semibold text-[15px]">${todo ? 'À renseigner <span class="req">Obligatoire</span>' : title}</p>
       <p class="sub truncate">${sub}</p>
       ${ms.map(m => `<span class="mini-tag st-${m.statut}">${icon('briefcase', 'w-3 h-3')} ${m.statut === 'proposee' ? 'Proposée' : 'Mission'} ${m.horaireDebut}–${m.horaireFin}</span>`).join(' ')}
     </div>
-    <span class="text-secondary">${st.kind === 'auto' ? icon('lock', 'w-4 h-4') : icon('chevronRight', 'w-4 h-4')}</span>
+    ${todo ? `<span class="todo-go">${icon('plus', 'w-4 h-4')}</span>` : `<span class="text-secondary">${st.kind === 'auto' ? icon('lock', 'w-4 h-4') : icon('chevronRight', 'w-4 h-4')}</span>`}
   </button>`;
 }
 function daysLabel(j){

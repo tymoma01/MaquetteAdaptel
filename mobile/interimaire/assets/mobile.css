@@ -329,3 +329,21 @@ textarea.field{ height:auto; padding:12px 14px; resize:none; line-height:1.4; }
 .gate-card{ width:100%; padding:24px 20px 20px; text-align:center; box-shadow:0 24px 48px -20px rgba(0,0,0,.35); }
 @keyframes gateIn{ from{ opacity:0; transform:scale(.97); } to{ opacity:1; transform:none; } }
 .tab.locked{ filter:blur(1.6px); opacity:.5; }
+
+/* Semaine bloquante : on accentue ce qu'il reste à renseigner */
+.lock-focus{ padding:16px; border-radius:20px; color:var(--warn-fg); background:var(--warn-bg); border:1.5px solid var(--warn); }
+.lock-steps{ margin-top:12px; display:flex; flex-direction:column; gap:8px; font-size:13px; line-height:1.35; }
+.lock-steps li{ display:flex; align-items:center; gap:10px; }
+.lock-steps li > span{ width:22px; height:22px; border-radius:50%; flex-shrink:0; display:grid; place-items:center; font-size:12px; font-weight:800; background:var(--warn); color:#fff; }
+.lock-steps li.done{ opacity:.6; text-decoration:line-through; }
+.lock-steps li.done > span{ background:var(--ok); }
+.week-focus{ box-shadow:0 0 0 2px var(--warn), 0 18px 36px -18px rgba(245,158,11,.55); }
+.day-row.done{ opacity:.55; }
+.day-row.todo{ background:var(--warn-bg); }
+.day-row.todo::before{ width:5px; top:6px; bottom:6px; }
+.day-row.todo p{ color:var(--warn-fg); }
+.day-row .req{ display:inline-block; margin-left:6px; padding:1px 7px; border-radius:6px; font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; background:var(--warn); color:#fff; vertical-align:2px; }
+.todo-go{ width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:var(--warn); color:#fff; flex-shrink:0; animation:todoPulse 1.8s ease-in-out infinite; }
+@keyframes todoPulse{ 0%,100%{ box-shadow:0 0 0 0 rgba(245,158,11,.55); } 50%{ box-shadow:0 0 0 7px rgba(245,158,11,0); } }
+.btn-pulse{ animation:btnPulse 1.8s ease-in-out infinite; }
+@keyframes btnPulse{ 0%,100%{ box-shadow:0 0 0 0 rgba(166,54,41,.5); } 50%{ box-shadow:0 0 0 8px rgba(166,54,41,0); } }

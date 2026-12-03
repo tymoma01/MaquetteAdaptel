@@ -12,6 +12,8 @@
   .cal-day { transition: background .1s ease; cursor: pointer; }
   .cal-day.selected { background: #A63629; color: #fff; font-weight: 700; }
   .cal-day.disabled { color: #d1d5db; cursor: not-allowed; }
+  .cal-day.drag-range { background: #fee2e2; color: #A63629; font-weight: 700; box-shadow: inset 0 0 0 2px #A63629; }
+  #cal-month { user-select: none; -webkit-user-select: none; }
   .row-card { transition: box-shadow .12s ease; }
   .row-card:hover { box-shadow: 0 6px 16px rgba(0,0,0,.07); }
 </style>
@@ -217,7 +219,7 @@
 
       <div id="jours-mission-section" class="opacity-40 pointer-events-none transition-opacity">
         <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Jours de mission</label>
-        <p class="text-xs text-gray-400 mb-2">Cliquez sur un jour : un espace s'ouvre à côté pour ajouter une ou plusieurs demandes ce jour-là (une par qualification et par horaire type — ex. Réceptionniste matin et soir), chacune modifiable. Cliquez sur un autre jour pour en saisir d'autres — qualifications et horaires peuvent différer d'un jour à l'autre.</p>
+        <p class="text-xs text-gray-400 mb-2">Cliquez sur un jour — ou cliquez puis glissez jusqu'au dernier jour pour une mission sur plusieurs jours : un espace s'ouvre à côté pour ajouter une ou plusieurs demandes ce jour-là (une par qualification et par horaire type — ex. Réceptionniste matin et soir), chacune modifiable. Cliquez sur un autre jour pour en saisir d'autres — qualifications et horaires peuvent différer d'un jour à l'autre.</p>
         <p id="chantier-gate-hint" class="text-xs font-semibold text-[#A63629] mb-2">Sélectionnez d'abord un chantier ci-dessus pour activer le calendrier.</p>
         <div class="flex items-center justify-between mb-2">
           <button type="button" onclick="shiftCalMonth(-1)" class="w-8 h-8 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100">
@@ -678,6 +680,9 @@
   function setCurrentDateFin(value) {
     currentDateFin = (value && value >= editingDay) ? value : editingDay;
     document.getElementById('j-datefin').value = currentDateFin;
+    document.getElementById('jour-modal-title').textContent = currentDateFin === editingDay
+      ? `Demande(s) du ${fmtDay(editingDay)}` : `Demande(s) du ${fmtDay(editingDay)} au ${fmtDay(currentDateFin)}`;
+    renderCalendar();
   }
 
   // Le calendrier (et donc le choix des qualifications) ne s'active qu'une fois le chantier choisi :
@@ -749,7 +754,9 @@
       if (isPast) cls = 'disabled';
       else if (count > 0) cls = 'selected';
       else if (covered.has(key)) cls = 'selected';
-      html += `<button type="button" ${isPast ? 'disabled' : `onclick="openJourModal('${key}', this)"`}
+      // Plage en cours de saisie (panneau ouvert) : reste visible après le cliquer-glisser, jusqu'à la date de fin.
+      if (!isPast && editingDay && key >= editingDay && key <= (currentDateFin || editingDay) && cls !== 'selected') cls = 'drag-range';
+      html += `<button type="button" ${isPast ? 'disabled' : `data-key="${key}"`}
         class="cal-day w-full aspect-square rounded-xl text-base flex items-center justify-center ${cls}">${d}${count > 0 ? `<span class="ml-0.5 text-[10px] align-top">${count}</span>` : ''}</button>`;
     }
     html += `</div>`;
@@ -933,12 +940,53 @@
     renderQualifRows();
     if (anchorEl) positionJourModal(anchorEl);
     document.getElementById('jour-modal').classList.remove('hidden');
+    renderCalendar();
   }
+
+  // Cliquer-glisser sur le calendrier : du jour pressé au jour relâché = une mission sur plusieurs jours.
+  // Le panneau s'ouvre sur le premier jour, avec la date de fin pré-remplie sur le dernier. Un simple clic
+  // (relâché sur le même jour) garde le comportement d'origine : mission d'un jour.
+  let dragStart = null, dragEnd = null;
+  function dayKeyAt(x, y) {
+    const el = document.elementFromPoint(x, y);
+    const btn = el && el.closest && el.closest('#cal-month .cal-day[data-key]');
+    return btn ? btn.dataset.key : null;
+  }
+  function paintDragRange() {
+    const [a, b] = dragStart <= dragEnd ? [dragStart, dragEnd] : [dragEnd, dragStart];
+    document.querySelectorAll('#cal-month .cal-day[data-key]').forEach(btn => {
+      btn.classList.toggle('drag-range', dragStart !== dragEnd && btn.dataset.key >= a && btn.dataset.key <= b);
+    });
+  }
+  document.getElementById('cal-month').addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const key = dayKeyAt(e.clientX, e.clientY);
+    if (!key) return;
+    e.preventDefault();
+    dragStart = dragEnd = key;
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!dragStart) return;
+    const key = dayKeyAt(e.clientX, e.clientY);
+    if (key && key !== dragEnd) { dragEnd = key; paintDragRange(); }
+  });
+  document.addEventListener('pointerup', () => {
+    if (!dragStart) return;
+    const [debut, fin] = dragStart <= dragEnd ? [dragStart, dragEnd] : [dragEnd, dragStart];
+    dragStart = dragEnd = null;
+    // Différé : le "click" qui suit le relâchement doit partir avant que le calendrier soit re-rendu
+    // (sinon il viserait un bouton détaché et refermerait aussitôt le panneau).
+    setTimeout(() => {
+      openJourModal(debut, document.querySelector(`#cal-month .cal-day[data-key="${debut}"]`));
+      if (fin !== debut) setCurrentDateFin(fin);
+    });
+  });
 
   function closeJourModal() {
     editingDay = null;
     editingQualif = null;
     document.getElementById('jour-modal').classList.add('hidden');
+    renderCalendar();
   }
 
   // Ferme le panneau si on clique ailleurs dans la modale (hors panneau, hors jours du calendrier, hors récapitulatif).
@@ -949,7 +997,7 @@
     const popover = document.getElementById('jour-modal');
     if (popover.classList.contains('hidden')) return;
     const path = e.composedPath();
-    if (path.includes(popover) || path.some(el => el.classList && el.classList.contains && el.classList.contains('cal-day')) || path.includes(document.getElementById('recap-list'))) return;
+    if (path.includes(popover) || path.includes(document.getElementById('cal-month')) || path.includes(document.getElementById('recap-list'))) return;
     closeJourModal();
   });
 
